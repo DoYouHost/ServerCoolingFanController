@@ -1,3 +1,14 @@
+# 2026.1
+## .0
+- Migrated hardware platform from WT32-ETH01 to LILYGO T-ETH-Lite ESP32-S3
+- Replaced the SSD1306 OLED with the ST7789V display showing temperature, fan speed and control mode
+- Added Bluetooth proxy for Home Assistant
+- Added Home Assistant API key provisioning
+- Added temperature EMA sensor, now used as the input for fan curve control
+- Temperature sensors are resolved by 1-Wire bus index instead of hardcoded addresses
+- Changed default fan curve temperature points
+- Removed cabinet fan control, only the rack fan is driven now
+- Removed the PCF8574 GPIO expander
 # 2025.3
 ## .2
 - Changed logging level for pulse_counter component to INFO
