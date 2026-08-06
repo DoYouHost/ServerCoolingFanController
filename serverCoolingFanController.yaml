@@ -1,6 +1,5 @@
 ---
 substitutions:
-  API_KEY: "Zeikx9TPIaEuYCmaC4EgAf93MsP946vpPf0hzGjFdM0="
   OTA_PASSWORD: "dZDYhrmYcxn_M7ih0@_W9r5jbbkaD4gk"
   DS18B20_1_ADDRESS: "0x1b3c44e3817b6e28"
   DS18B20_2_ADDRESS: "0xc63a904d1f64ff28"
@@ -32,7 +31,7 @@ esphome:
           lv_animimg_set_repeat_count(id(fan_anim), 0);
           lv_anim_del(id(fan_anim), NULL);
           // Freeze on frame 0 using ESPHome image descriptor
-          static const void * fan_stopped_frames[] = { id(fan_frame_00)->get_lv_img_dsc() };
+          static const void * fan_stopped_frames[] = { id(fan_frame_00)->get_lv_image_dsc() };
           lv_animimg_set_src(id(fan_anim), fan_stopped_frames, 1);
           lv_animimg_start(id(fan_anim));
 
@@ -45,6 +44,8 @@ esp32:
     version: recommended
     sdkconfig_options:
       CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY: y
+    advanced:
+      loop_task_stack_size: 16384
 
 psram:
   mode: octal
@@ -111,6 +112,16 @@ ethernet:
   interrupt_pin: GPIO13
   reset_pin: GPIO14
 
+esp32_ble_tracker:
+  scan_parameters:
+    # 100% duty cycle; the 320/30ms default only exists to share the radio with Wi-Fi.
+    interval: 1100ms
+    window: 1100ms
+    active: true
+
+bluetooth_proxy:
+  active: true
+
 debug:
   update_interval: 5s
 
@@ -121,13 +132,19 @@ logger:
     dallas.temp.sensor: INFO
     text_sensor: INFO
 
+http_request:
+  timeout: 15s
+  watchdog_timeout: 30s
+
 safe_mode:
 
 api:
   reboot_timeout: 30min
   batch_delay: 50ms
   encryption:
-    key: "$API_KEY"
+
+provisioning:
+  timeout: 15min
 
 ota:
   - platform: esphome
@@ -212,7 +229,7 @@ interval:
             lv_animimg_set_repeat_count(id(fan_anim), 0);
             lv_anim_del(id(fan_anim), NULL);
             // Freeze on frame 0 so icon stays visible
-            static const void * fan_stopped_frames[] = { id(fan_frame_00)->get_lv_img_dsc() };
+            static const void * fan_stopped_frames[] = { id(fan_frame_00)->get_lv_image_dsc() };
             lv_animimg_set_src(id(fan_anim), fan_stopped_frames, 1);
             lv_animimg_start(id(fan_anim));
           }
@@ -626,6 +643,11 @@ script:
                     - logger.log:
                         format: "Failed to download fan curves - HTTP status: %d, message: %s"
                         args: [ 'response->status_code', 'body.c_str()' ]
+          on_error:
+            then:
+              - logger.log:
+                  level: ERROR
+                  format: "Fan curve request failed before any response (DNS/TLS/timeout)"
 
   - id: parse_fan_curves
     mode: restart
@@ -894,12 +916,13 @@ display:
     cs_pin: GPIO47
     dc_pin: GPIO17
     reset_pin: GPIO18
+    # Dimensions are given in the panel's native portrait orientation
+    # (ST7789V RAM is 240x320); rotation makes it the 284x76 landscape bar.
     dimensions:
-      width: 284
-      height: 76
-      offset_width: 18
-      offset_height: 82
-    rotation: 270
+      width: 76
+      height: 284
+      offset_width: 82
+      offset_height: 18
     color_order: bgr
     data_rate: 40MHz
     auto_clear_enabled: false
@@ -1001,6 +1024,7 @@ color:
 lvgl:
   displays:
     - my_display
+  rotation: 270
   color_depth: 16
   buffer_size: 100%
   disp_bg_color: color_bg
