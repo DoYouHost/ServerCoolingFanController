@@ -1,15 +1,15 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "curves": {
     "rack_fan": {
       "name": "Rack Fan Curve",
       "points": [
         {"temp": 20.0, "speed": 10},
-        {"temp": 30.0, "speed": 30},
-        {"temp": 35.0, "speed": 50},
-        {"temp": 40.0, "speed": 70},
-        {"temp": 45.0, "speed": 90},
-        {"temp": 50.0, "speed": 100}
+        {"temp": 26.7, "speed": 30},
+        {"temp": 30.0, "speed": 50},
+        {"temp": 33.3, "speed": 70},
+        {"temp": 36.7, "speed": 90},
+        {"temp": 40.0, "speed": 100}
       ]
     }
   }
