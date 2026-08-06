@@ -1,7 +1,5 @@
 substitutions:
   OTA_PASSWORD: "dZDYhrmYcxn_M7ih0@_W9r5jbbkaD4gk"
-  DS18B20_1_ADDRESS: "0x1b3c44e3817b6e28"
-  DS18B20_2_ADDRESS: "0xc63a904d1f64ff28"
   PROD_MANIFEST_URL: "https://morganmlg.com/serverCoolingFanController/manifest.json"
   BETA_MANIFEST_URL: "https://morganmlg.com/serverCoolingFanController/manifest-beta.json"
   WEB_USERNAME: "esphome"
@@ -310,9 +308,11 @@ binary_sensor:
             }
 
 sensor:
+  # Index, not address: the bus scan orders devices by ROM code, so replacing a
+  # probe can swap 1 and 2. Fine here — the control path only uses max(t1, t2).
   - platform: dallas_temp
     id: temp_sensor_1
-    address: $DS18B20_1_ADDRESS
+    index: 0
     name: "Temperature Sensor 1"
     update_interval: 5s
     accuracy_decimals: 1
@@ -326,7 +326,7 @@ sensor:
 
   - platform: dallas_temp
     id: temp_sensor_2
-    address: $DS18B20_2_ADDRESS
+    index: 1
     name: "Temperature Sensor 2"
     update_interval: 5s
     accuracy_decimals: 1
