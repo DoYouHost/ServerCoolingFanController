@@ -1,4 +1,3 @@
----
 substitutions:
   OTA_PASSWORD: "dZDYhrmYcxn_M7ih0@_W9r5jbbkaD4gk"
   DS18B20_1_ADDRESS: "0x1b3c44e3817b6e28"
@@ -27,13 +26,6 @@ esphome:
             int restored_speed = id(rack_fan).speed > 0 ? id(rack_fan).speed : 1;
             id(rack_fan_safe_start)->execute(restored_speed);
           }
-          // Stop animation but keep icon visible by freezing on frame 0
-          lv_animimg_set_repeat_count(id(fan_anim), 0);
-          lv_anim_del(id(fan_anim), NULL);
-          // Freeze on frame 0 using ESPHome image descriptor
-          static const void * fan_stopped_frames[] = { id(fan_frame_00)->get_lv_image_dsc() };
-          lv_animimg_set_src(id(fan_anim), fan_stopped_frames, 1);
-          lv_animimg_start(id(fan_anim));
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -114,7 +106,6 @@ ethernet:
 
 esp32_ble_tracker:
   scan_parameters:
-    # 100% duty cycle; the 320/30ms default only exists to share the radio with Wi-Fi.
     interval: 1100ms
     window: 1100ms
     active: true
@@ -154,7 +145,6 @@ one_wire:
   - platform: gpio
     pin: GPIO4
 
-
 spi:
   - id: display_spi
     clk_pin: GPIO15
@@ -189,82 +179,6 @@ interval:
           } else {
             id(rack_fan_error_count) = 0;
           }
-
-  - interval: 3s
-    then:
-      - lvgl.label.update:
-          id: lbl_fan1
-          text:
-            format: "F1: %.0f rpm"
-            args: ['id(rack_fan1_tach).state']
-      - lvgl.label.update:
-          id: lbl_fan2
-          text:
-            format: "F2: %.0f rpm"
-            args: ['id(rack_fan2_tach).state']
-      - lvgl.label.update:
-          id: lbl_fan3
-          text:
-            format: "F3: %.0f rpm"
-            args: ['id(rack_fan3_tach).state']
-      - lvgl.label.update:
-          id: lbl_fan4
-          text:
-            format: "F4: %.0f rpm"
-            args: ['id(rack_fan4_tach).state']
-      - lvgl.label.update:
-          id: lbl_pwm
-          text:
-            format: "%d%%"
-            args: ['id(rack_fan).state ? id(rack_fan).speed : 0']
-      - lvgl.bar.update:
-          id: pwm_bar
-          value: !lambda |-
-            return id(rack_fan).state ? id(rack_fan).speed : 0;
-      - lambda: |-
-          if (id(rack_fan).state && id(rack_fan).speed > 0) {
-            lv_animimg_set_repeat_count(id(fan_anim), LV_ANIM_REPEAT_INFINITE);
-            lv_animimg_start(id(fan_anim));
-          } else {
-            lv_animimg_set_repeat_count(id(fan_anim), 0);
-            lv_anim_del(id(fan_anim), NULL);
-            // Freeze on frame 0 so icon stays visible
-            static const void * fan_stopped_frames[] = { id(fan_frame_00)->get_lv_image_dsc() };
-            lv_animimg_set_src(id(fan_anim), fan_stopped_frames, 1);
-            lv_animimg_start(id(fan_anim));
-          }
-      - lvgl.label.update:
-          id: lbl_t1
-          text:
-            format: "T1: %.1f°C"
-            args: ['id(temp_sensor_1).state']
-      - lvgl.label.update:
-          id: lbl_t2
-          text:
-            format: "T2: %.1f°C"
-            args: ['id(temp_sensor_2).state']
-      - lvgl.label.update:
-          id: lbl_ema
-          text:
-            format: "EMA %.1f°C"
-            args: ['id(temperature_ema).state']
-      - lvgl.label.update:
-          id: lbl_status
-          text: !lambda |-
-            if (id(manual_override_button).state) return "OVERRIDE";
-            if (id(auto_mode_switch).state) return "AUTO";
-            return "MANUAL";
-      - lambda: |-
-          // Update status label color
-          lv_color_t color;
-          if (id(manual_override_button).state) {
-            color = lv_color_hex(0xFFAA00);  // warn
-          } else if (id(auto_mode_switch).state) {
-            color = lv_color_hex(0x00CC66);  // ok
-          } else {
-            color = lv_color_hex(0xAAAAAA);  // dim
-          }
-          lv_obj_set_style_text_color(id(lbl_status), color, LV_PART_MAIN);
 
   - interval: 30s
     then:
@@ -394,16 +308,6 @@ binary_sensor:
             } else {
               id(error_led).turn_off().perform();
             }
-        - if:
-            condition:
-              lambda: return x;
-            then:
-              - lvgl.label.update:
-                  id: lbl_error_detail
-                  text: !lambda return id(fan_error_explanation).state;
-              - lvgl.page.show: error_page
-            else:
-              - lvgl.page.show: normal_page
 
 sensor:
   - platform: dallas_temp
@@ -564,7 +468,6 @@ sensor:
       float t1 = id(temp_sensor_1)->state;
       float t2 = id(temp_sensor_2)->state;
 
-      // Skip update if both sensors are NaN
       bool t1_valid = !isnan(t1);
       bool t2_valid = !isnan(t2);
       if (!t1_valid && !t2_valid) return id(ema_temp) == 0.0f ? NAN : id(ema_temp);
@@ -661,7 +564,6 @@ script:
             if (root["curves"]) {
               ESP_LOGI("fan_curves", "Found curves object in JSON");
 
-              // Parse rack_fan curve
               if (root["curves"]["rack_fan"]) {
                 ESP_LOGI("fan_curves", "Found rack_fan curve configuration");
                 JsonObject rack_curve = root["curves"]["rack_fan"];
@@ -674,11 +576,9 @@ script:
                   JsonArray points = rack_curve["points"];
                   ESP_LOGI("fan_curves", "Rack fan curve has %d temperature points", points.size());
 
-                  // Clear existing curve data
                   id(rack_fan_temps).clear();
                   id(rack_fan_speeds).clear();
 
-                  // Store new curve points in vectors
                   for (JsonObject point : points) {
                     float temp = point["temp"];
                     int speed = point["speed"];
@@ -710,18 +610,15 @@ script:
     mode: restart
     then:
       - lambda: |-
-          // Check if curve is loaded
           if (!id(rack_curve_loaded)) {
             ESP_LOGW("auto_control", "Fan curve not loaded, skipping auto control");
             return;
           }
 
-          // Get EMA temperature from template sensor
           float temperature = id(temperature_ema)->state;
           float t1 = id(temp_sensor_1)->state;
           float t2 = id(temp_sensor_2)->state;
 
-          // Calculate fan speed using linear interpolation
           int rack_speed = 0;
           if (id(rack_fan_temps).size() >= 2) {
             for (size_t i = 0; i < id(rack_fan_temps).size() - 1; i++) {
@@ -744,14 +641,12 @@ script:
             }
           }
 
-          // Clamp to valid range (0-100)
           if (rack_speed < 0) rack_speed = 0;
           if (rack_speed > 100) rack_speed = 100;
 
           ESP_LOGI("auto_control", "Temps: T1=%.1f°C T2=%.1f°C EMA=%.1f°C -> speed=%d%%",
                    t1, t2, temperature, rack_speed);
 
-          // Set fan speed
           auto rack_call = id(rack_fan).make_call();
           if (rack_speed == 0) {
             rack_call.set_state(false);
@@ -908,6 +803,42 @@ light:
               brightness: 0%
               duration: 200ms
 
+color:
+  - id: color_bg
+    hex: "0C0E1A"
+  - id: color_track
+    hex: "272B3A"
+  # Temperature bands, keyed to the fan curve breakpoints in default.json
+  - id: color_cool      # < 26.7 °C  (curve start, 10-30%)
+    hex: "5ECBFF"
+  - id: color_ok        # 26.7-33.3 °C  (30-70%)
+    hex: "2FE37A"
+  - id: color_warm      # 33.3-36.7 °C  (70-90%)
+    hex: "FFA94D"
+  - id: color_hot       # >= 36.7 °C  (90-100%)
+    hex: "FF5C5C"
+  - id: color_error
+    hex: "FF4444"
+  - id: color_text
+    hex: "FFFFFF"
+  - id: color_text_dim
+    hex: "9AA3B8"
+
+font:
+  - file: "gfonts://JetBrains Mono@700"
+    id: font_temp
+    size: 34
+    bpp: 4
+  - file: "gfonts://JetBrains Mono@600"
+    id: font_label
+    size: 13
+    bpp: 4
+    extras:
+      - glyphs: "°"
+        file: "gfonts://JetBrains Mono@600"
+
+# ── Display: no LVGL. Direct draw calls, redrawn once a second. ──────
+# 284x76 landscape (rotated). Two blocks: temperature (left), fan (right).
 display:
   - platform: mipi_spi
     model: ST7789V
@@ -916,8 +847,6 @@ display:
     cs_pin: GPIO47
     dc_pin: GPIO17
     reset_pin: GPIO18
-    # Dimensions are given in the panel's native portrait orientation
-    # (ST7789V RAM is 240x320); rotation makes it the 284x76 landscape bar.
     dimensions:
       width: 76
       height: 284
@@ -925,268 +854,73 @@ display:
       offset_height: 18
     color_order: bgr
     data_rate: 40MHz
-    auto_clear_enabled: false
-    update_interval: never
+    rotation: 270
+    update_interval: 1s
+    lambda: |-
+      it.fill(color_bg);
 
-font:
-  - file: "gfonts://Source Code Pro"
-    id: font_large
-    size: 18
-    bpp: 4
-    extras:
-      - glyphs: "°"
-        file: "gfonts://Source Code Pro"
-  - file: "gfonts://Source Code Pro"
-    id: font_medium
-    size: 14
-    bpp: 4
-    extras:
-      - glyphs: "°"
-        file: "gfonts://Source Code Pro"
-  - file: "gfonts://Source Code Pro"
-    id: font_small
-    size: 11
-    bpp: 4
-    extras:
-      - glyphs: "°"
-        file: "gfonts://Source Code Pro"
+      if (id(fan_error).state) {
+        it.print(8, 8, id(font_label), color_error, "FAN ERROR");
+        it.print(8, 30, id(font_label), color_text, id(fan_error_explanation).state.c_str());
+        return;
+      }
 
-image:
-  - file: "images/fan_anim/fan_00.png"
-    id: fan_frame_00
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_01.png"
-    id: fan_frame_01
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_02.png"
-    id: fan_frame_02
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_03.png"
-    id: fan_frame_03
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_04.png"
-    id: fan_frame_04
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_05.png"
-    id: fan_frame_05
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_06.png"
-    id: fan_frame_06
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_07.png"
-    id: fan_frame_07
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_08.png"
-    id: fan_frame_08
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_09.png"
-    id: fan_frame_09
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_10.png"
-    id: fan_frame_10
-    type: RGB565
-    transparency: alpha_channel
-  - file: "images/fan_anim/fan_11.png"
-    id: fan_frame_11
-    type: RGB565
-    transparency: alpha_channel
+      float ema = id(temperature_ema).state;
+      bool running = id(rack_fan).state;
+      int speed = running ? id(rack_fan).speed : 0;
 
-color:
-  - id: color_bg
-    hex: "1A1A2E"
-  - id: color_panel
-    hex: "16213E"
-  - id: color_primary
-    hex: "0F3460"
-  - id: color_accent
-    hex: "00AAFF"
-  - id: color_ok
-    hex: "00CC66"
-  - id: color_warn
-    hex: "FFAA00"
-  - id: color_error
-    hex: "FF4444"
-  - id: color_text
-    hex: "FFFFFF"
-  - id: color_text_dim
-    hex: "AAAAAA"
+      // Colour band follows the temperature, matching the fan curve breakpoints
+      Color band = color_cool;
+      if (!isnan(ema)) {
+        if (ema >= 36.7f)      band = color_hot;
+        else if (ema >= 33.3f) band = color_warm;
+        else if (ema >= 26.7f) band = color_ok;
+      }
 
-lvgl:
-  displays:
-    - my_display
-  rotation: 270
-  color_depth: 16
-  buffer_size: 100%
-  disp_bg_color: color_bg
-  default_font: font_small
+      // Row 1: labels
+      it.print(8, 6, id(font_label), color_text_dim, "TEMP");
 
-  style_definitions:
-    - id: style_panel
-      bg_color: color_panel
-      radius: 4
-      pad_all: 3
-      border_width: 0
+      const char *mode_str = "MANUAL";
+      Color mode_color = color_text_dim;
+      if (id(manual_override_button).state) {
+        mode_str = "OVERRIDE";
+        mode_color = color_warm;
+      } else if (id(auto_mode_switch).state) {
+        mode_str = "AUTO";
+        mode_color = color_ok;
+      }
+      it.print(276, 6, id(font_label), mode_color, TextAlign::TOP_RIGHT, mode_str);
 
-    - id: style_bar_bg
-      bg_color: color_primary
-      radius: 2
+      // Row 2: number + unit + percent, all sitting on one baseline at y=54,
+      // which keeps them clear of the bar below. The unit's x comes from the
+      // measured width of the number, so it never drifts as digits change.
+      const int baseline_y = 54;
 
-    - id: style_bar_ok
-      bg_color: color_ok
-      radius: 2
+      char temp_buf[8];
+      if (isnan(ema)) {
+        snprintf(temp_buf, sizeof(temp_buf), "--.-");
+      } else {
+        snprintf(temp_buf, sizeof(temp_buf), "%.1f", ema);
+      }
+      it.print(8, baseline_y, id(font_temp), band, TextAlign::BASELINE_LEFT, temp_buf);
 
-    - id: style_bar_warn
-      bg_color: color_warn
-      radius: 2
+      int tx, ty, tw, th;
+      it.get_text_bounds(8, baseline_y, temp_buf, id(font_temp), TextAlign::BASELINE_LEFT,
+                         &tx, &ty, &tw, &th);
+      it.print(tx + tw + 4, baseline_y, id(font_label), band, TextAlign::BASELINE_LEFT, "°C");
 
-  pages:
-    # ── Normal page ──────────────────────────────────────────────
-    - id: normal_page
-      bg_color: color_bg
-      layout:
-        type: FLEX
-        flex_flow: ROW
-        pad_column: 3
-      pad_all: 3
-      widgets:
-        # Left panel: Fan icon + PWM
-        - obj:
-            styles: style_panel
-            width: 72
-            height: 70
-            scrollbar_mode: "OFF"
-            layout:
-              type: FLEX
-              flex_flow: COLUMN
-              flex_align_main: CENTER
-              flex_align_cross: CENTER
-              pad_row: 0
-            widgets:
-              - animimg:
-                  id: fan_anim
-                  src:
-                    - fan_frame_00
-                    - fan_frame_01
-                    - fan_frame_02
-                    - fan_frame_03
-                    - fan_frame_04
-                    - fan_frame_05
-                    - fan_frame_06
-                    - fan_frame_07
-                    - fan_frame_08
-                    - fan_frame_09
-                    - fan_frame_10
-                    - fan_frame_11
-                  duration: 1000ms
-                  auto_start: false
-                  repeat_count: 0
-              - label:
-                  id: lbl_pwm
-                  text: "--%"
-                  text_font: font_medium
-                  text_color: color_accent
-              - bar:
-                  id: pwm_bar
-                  width: 64
-                  height: 4
-                  value: 0
-                  min_value: 0
-                  max_value: 100
-                  styles: style_bar_bg
-                  indicator:
-                    styles: style_bar_ok
+      it.printf(276, baseline_y, id(font_temp), color_text, TextAlign::BASELINE_RIGHT, "%d%%", speed);
 
-        # Center panel: Fan RPMs
-        - obj:
-            styles: style_panel
-            width: 105
-            height: 70
-            layout:
-              type: FLEX
-              flex_flow: COLUMN
-              pad_row: 1
-            widgets:
-              - label:
-                  id: lbl_fan1
-                  text: "F1: -- rpm"
-                  text_font: font_small
-                  text_color: color_text
-              - label:
-                  id: lbl_fan2
-                  text: "F2: -- rpm"
-                  text_font: font_small
-                  text_color: color_text
-              - label:
-                  id: lbl_fan3
-                  text: "F3: -- rpm"
-                  text_font: font_small
-                  text_color: color_text
-              - label:
-                  id: lbl_fan4
-                  text: "F4: -- rpm"
-                  text_font: font_small
-                  text_color: color_text
-
-        # Right panel: Temps + EMA + Status
-        - obj:
-            styles: style_panel
-            width: 95
-            height: 70
-            layout:
-              type: FLEX
-              flex_flow: COLUMN
-              pad_row: 0
-            widgets:
-              - label:
-                  id: lbl_t1
-                  text: "T1: --.-°C"
-                  text_font: font_small
-                  text_color: color_text
-              - label:
-                  id: lbl_t2
-                  text: "T2: --.-°C"
-                  text_font: font_small
-                  text_color: color_text
-              - label:
-                  id: lbl_ema
-                  text: "EMA --.-°C"
-                  text_font: font_small
-                  text_color: color_accent
-              - label:
-                  id: lbl_status
-                  text: "MANUAL"
-                  text_font: font_small
-                  text_color: color_text_dim
-
-    # ── Error page ───────────────────────────────────────────────
-    - id: error_page
-      bg_color: color_bg
-      pad_all: 3
-      layout:
-        type: FLEX
-        flex_flow: COLUMN
-        pad_row: 2
-      widgets:
-        - label:
-            id: lbl_error_title
-            text: "FAN ERROR!"
-            text_font: font_large
-            text_color: color_error
-        - label:
-            id: lbl_error_detail
-            text: ""
-            text_font: font_medium
-            text_color: color_error
+      // Row 3: full-width bar, same band colour
+      const int bar_x = 8;
+      const int bar_y = 63;
+      const int bar_w = 268;
+      const int bar_h = 10;
+      it.filled_rectangle(bar_x, bar_y, bar_w, bar_h, color_track);
+      int fill_w = (int)(bar_w * (speed / 100.0f));
+      if (fill_w > 0) {
+        it.filled_rectangle(bar_x, bar_y, fill_w, bar_h, band);
+      }
 
 status_led:
   pin: GPIO46
