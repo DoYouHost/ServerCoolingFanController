@@ -1,0 +1,6 @@
+project_name: ServerCoolingFanController
+r2_directory: serverCoolingFanController
+esphome_version: "2026.7.4"
+files:
+  - serverCoolingFanController.yaml
+r2_cleanup_days: 90
