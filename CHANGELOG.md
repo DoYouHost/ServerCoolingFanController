@@ -1,4 +1,7 @@
 # 2026.1
+## .1
+- Added per-fan fault check switches to exclude a single fan from fan error detection
+- Updated project files to the latest project template
 ## .0
 - Migrated hardware platform from WT32-ETH01 to LILYGO T-ETH-Lite ESP32-S3
 - Replaced the SSD1306 OLED with the ST7789V display showing temperature, fan speed and control mode
