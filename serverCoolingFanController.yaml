@@ -41,10 +41,13 @@ psram:
   mode: octal
   speed: 80MHz
 
+dashboard_import:
+  package_import_url: github://DoYouHost/ServerCoolingFanController/serverCoolingFanController.yaml@main
+  import_full_config: false
+
 packages:
-  esphome_templates:
-    url: https://github.com/DoYouHost/ESPHomeTemplates.git
-    ref: HEAD
+  DoYouHost/ESPHomeTemplates:
+    url: https://github.com/DoYouHost/ESPHomeTemplates
     files:
       - basic.yaml
       - debug.yaml
@@ -52,7 +55,8 @@ packages:
       - ethInfo.yaml
       - webServer3.yaml
       - updateBetaProdStaging.yaml
-    refresh: 0s
+    ref: main
+    refresh: 0d
 
 globals:
   - id: rack_fan_commanded
@@ -168,8 +172,16 @@ interval:
             // Increment runtime hours (5 seconds = 5/3600 hours)
             id(rack_fan_runtime_hours) += (5.0 / 3600.0);
 
-            if (id(rack_fan1_tach).state == 0 || id(rack_fan2_tach).state == 0 ||
-                id(rack_fan3_tach).state == 0 || id(rack_fan4_tach).state == 0) {
+            sensor::Sensor *tachs[] = {id(rack_fan1_tach), id(rack_fan2_tach),
+                                       id(rack_fan3_tach), id(rack_fan4_tach)};
+            switch_::Switch *checks[] = {id(fan1_fault_check), id(fan2_fault_check),
+                                         id(fan3_fault_check), id(fan4_fault_check)};
+            bool any_fault = false;
+            for (int i = 0; i < 4; i++) {
+              if (checks[i]->state && tachs[i]->state == 0) any_fault = true;
+            }
+
+            if (any_fault) {
               id(rack_fan_error_count) += 1;
             } else {
               id(rack_fan_error_count) = 0;
@@ -199,25 +211,16 @@ text_sensor:
 
       if (id(rack_fan_commanded) &&
           id(rack_fan_error_count) >= required_cycles) {
-        if (id(rack_fan1_tach).state == 0) {
-          error_msg = has_error ? error_msg + ", Rack Fan 1 not responding" :
-                      "Rack Fan 1 not responding";
-          has_error = true;
-        }
-        if (id(rack_fan2_tach).state == 0) {
-          error_msg = has_error ? error_msg + ", Rack Fan 2 not responding" :
-                      "Rack Fan 2 not responding";
-          has_error = true;
-        }
-        if (id(rack_fan3_tach).state == 0) {
-          error_msg = has_error ? error_msg + ", Rack Fan 3 not responding" :
-                      "Rack Fan 3 not responding";
-          has_error = true;
-        }
-        if (id(rack_fan4_tach).state == 0) {
-          error_msg = has_error ? error_msg + ", Rack Fan 4 not responding" :
-                      "Rack Fan 4 not responding";
-          has_error = true;
+        sensor::Sensor *tachs[] = {id(rack_fan1_tach), id(rack_fan2_tach),
+                                   id(rack_fan3_tach), id(rack_fan4_tach)};
+        switch_::Switch *checks[] = {id(fan1_fault_check), id(fan2_fault_check),
+                                     id(fan3_fault_check), id(fan4_fault_check)};
+        for (int i = 0; i < 4; i++) {
+          if (checks[i]->state && tachs[i]->state == 0) {
+            std::string msg = "Rack Fan " + std::to_string(i + 1) + " not responding";
+            error_msg = has_error ? error_msg + ", " + msg : msg;
+            has_error = true;
+          }
         }
       }
 
@@ -739,6 +742,39 @@ switch:
       - logger.log: "Auto mode enabled - fans will be controlled automatically"
     turn_off_action:
       - logger.log: "Auto mode disabled - manual fan control"
+
+  # Turn a check off for a fan whose tach wire is dead but which still spins.
+  - platform: template
+    id: fan1_fault_check
+    name: "Fan 1 Fault Check"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: "config"
+    icon: "mdi:fan-alert"
+
+  - platform: template
+    id: fan2_fault_check
+    name: "Fan 2 Fault Check"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: "config"
+    icon: "mdi:fan-alert"
+
+  - platform: template
+    id: fan3_fault_check
+    name: "Fan 3 Fault Check"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: "config"
+    icon: "mdi:fan-alert"
+
+  - platform: template
+    id: fan4_fault_check
+    name: "Fan 4 Fault Check"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: "config"
+    icon: "mdi:fan-alert"
 
 output:
   - platform: ledc
